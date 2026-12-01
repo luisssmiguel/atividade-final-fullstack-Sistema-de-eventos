@@ -1,0 +1,13 @@
+# Dependências
+node_modules/
+
+# Variáveis de ambiente (contém senha do banco)
+backend/.env
+
+# Build do Angular
+frontend/dist/
+frontend/.angular/
+
+# Sistema / IDE
+.DS_Store
+Thumbs.db

@@ -1,0 +1,249 @@
+<section class="page">
+  <div class="page-header">
+    <div>
+      <h2>Área do Organizador</h2>
+      <p class="subtitle">Crie, edite, exclua seus eventos e acompanhe a lista de inscritos.</p>
+    </div>
+  </div>
+
+  <!-- Identificação simples do organizador (sem validação de login) -->
+  <div class="card identity-bar">
+    <span class="identity-title">Organizador atual:</span>
+    <div class="identity-fields">
+      <label>
+        Nome do Organizador
+        <input
+          type="text"
+          [(ngModel)]="organizadorNome"
+          (change)="salvarOrganizador()"
+          placeholder="Ex.: Organizador Padrão"
+        />
+      </label>
+      <label class="checkbox-label">
+        <input
+          type="checkbox"
+          [(ngModel)]="apenasMeusEventos"
+          (change)="carregarEventos()"
+        />
+        Mostrar apenas meus eventos
+      </label>
+    </div>
+  </div>
+
+  <div *ngIf="mensagem" class="alert alert-success">{{ mensagem }}</div>
+  <div *ngIf="erro" class="alert alert-error">{{ erro }}</div>
+
+  <!-- FORMULÁRIO CRIAR / EDITAR EVENTO -->
+  <div class="card form-card">
+    <h3>{{ editandoId ? 'Editar Evento' : 'Criar Novo Evento' }}</h3>
+
+    <form (ngSubmit)="salvarEvento()" class="event-form">
+      <div class="form-row">
+        <div class="form-group">
+          <label>Título *</label>
+          <input
+            type="text"
+            name="titulo"
+            [(ngModel)]="form.titulo"
+            placeholder="Ex.: Workshop de Angular e Node.js"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label>Categoria *</label>
+          <select name="categoria" [(ngModel)]="form.categoria" required>
+            <option *ngFor="let cat of categorias" [value]="cat">{{ cat }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Descrição *</label>
+        <textarea
+          name="descricao"
+          rows="3"
+          [(ngModel)]="form.descricao"
+          placeholder="Descreva os detalhes do evento..."
+          required
+        ></textarea>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Data e Hora *</label>
+          <input
+            type="datetime-local"
+            name="dataHora"
+            [(ngModel)]="form.dataHora"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label>Local (ou Online) *</label>
+          <input
+            type="text"
+            name="local"
+            [(ngModel)]="form.local"
+            placeholder="Ex.: Auditório Central ou Online"
+            required
+          />
+        </div>
+
+        <div class="form-group small-field">
+          <label>Número de Vagas *</label>
+          <input
+            type="number"
+            name="vagas"
+            min="1"
+            [(ngModel)]="form.vagas"
+            required
+          />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>URL da Imagem (opcional)</label>
+        <input
+          type="url"
+          name="imagem"
+          [(ngModel)]="form.imagem"
+          placeholder="https://exemplo.com/imagem.jpg"
+        />
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">
+          {{ editandoId ? 'Salvar Alterações' : 'Criar Evento' }}
+        </button>
+        <button
+          *ngIf="editandoId"
+          type="button"
+          class="btn btn-secondary"
+          (click)="cancelarEdicao()"
+        >
+          Cancelar Edição
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- LISTA DE EVENTOS DO ORGANIZADOR -->
+  <div class="card">
+    <h3>Meus Eventos ({{ eventos.length }})</h3>
+    <p class="small-text">
+      * Eventos só podem ser editados ou excluídos enquanto ainda não ocorreram (status Futuro).
+    </p>
+
+    <p *ngIf="carregando" class="empty-state">Carregando eventos...</p>
+
+    <div *ngIf="!carregando && eventos.length === 0" class="empty-state">
+      Nenhum evento cadastrado ainda. Use o formulário acima para criar o primeiro!
+    </div>
+
+    <div class="table-wrapper" *ngIf="!carregando && eventos.length > 0">
+      <table class="events-table">
+        <thead>
+          <tr>
+            <th>Evento</th>
+            <th>Categoria</th>
+            <th>Data / Hora</th>
+            <th>Local</th>
+            <th>Inscritos</th>
+            <th>Status</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let evento of eventos">
+            <td>
+              <strong>{{ evento.titulo }}</strong>
+              <div class="small-text">Org.: {{ evento.organizador }}</div>
+            </td>
+            <td><span class="badge badge-cat">{{ evento.categoria }}</span></td>
+            <td>{{ evento.dataHora | date : 'dd/MM/yyyy HH:mm' }}</td>
+            <td>{{ evento.local }}</td>
+            <td>{{ evento.inscritosCount }} / {{ evento.vagas }}</td>
+            <td>
+              <span class="badge" [ngClass]="'status-' + evento.status">
+                {{ labelStatus(evento.status) }}
+              </span>
+            </td>
+            <td class="actions-cell">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                (click)="verInscritos(evento)"
+              >
+                Inscritos ({{ evento.inscritosCount }})
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                [disabled]="evento.status !== 'futuro'"
+                [title]="
+                  evento.status !== 'futuro'
+                    ? 'Só é possível editar eventos futuros'
+                    : 'Editar evento'
+                "
+                (click)="iniciarEdicao(evento)"
+              >
+                Editar
+              </button>
+              <button
+                type="button"
+                class="btn btn-danger btn-sm"
+                [disabled]="evento.status !== 'futuro'"
+                [title]="
+                  evento.status !== 'futuro'
+                    ? 'Só é possível excluir eventos futuros'
+                    : 'Excluir evento'
+                "
+                (click)="excluirEvento(evento)"
+              >
+                Excluir
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- MODAL LISTA DE INSCRITOS -->
+  <div class="modal-backdrop" *ngIf="eventoInscritos" (click)="fecharInscritos()">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Inscritos — {{ eventoInscritos.titulo }}</h3>
+        <button type="button" class="btn-close" (click)="fecharInscritos()">&times;</button>
+      </div>
+
+      <p class="subtitle">
+        Total: {{ listaInscritos.length }} de {{ eventoInscritos.vagas }} vagas preenchidas
+      </p>
+
+      <p *ngIf="carregandoInscritos" class="empty-state">Carregando inscritos...</p>
+
+      <div *ngIf="!carregandoInscritos && listaInscritos.length === 0" class="empty-state">
+        Nenhum participante inscrito neste evento ainda.
+      </div>
+
+      <ul class="inscritos-list" *ngIf="!carregandoInscritos && listaInscritos.length > 0">
+        <li *ngFor="let inscrito of listaInscritos">
+          <div>
+            <strong>{{ inscrito.participanteNome }}</strong>
+            <div class="small-text">{{ inscrito.participanteEmail }}</div>
+          </div>
+          <span class="small-text">
+            {{ inscrito.dataInscricao | date : 'dd/MM/yyyy HH:mm' }}
+          </span>
+        </li>
+      </ul>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="fecharInscritos()">Fechar</button>
+      </div>
+    </div>
+  </div>
+</section>

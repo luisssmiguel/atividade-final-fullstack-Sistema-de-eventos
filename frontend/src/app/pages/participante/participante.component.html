@@ -1,0 +1,275 @@
+<section class="page">
+  <div class="page-header">
+    <div>
+      <h2>Área do Participante</h2>
+      <p class="subtitle">Explore eventos disponíveis, veja detalhes e gerencie suas inscrições.</p>
+    </div>
+
+    <div class="tabs">
+      <button
+        type="button"
+        class="tab-btn"
+        [class.active]="abaAtiva === 'catalogo'"
+        (click)="abaAtiva = 'catalogo'; limparMensagens()"
+      >
+        Catálogo de Eventos
+      </button>
+      <button
+        type="button"
+        class="tab-btn"
+        [class.active]="abaAtiva === 'minhas-inscricoes'"
+        (click)="abaAtiva = 'minhas-inscricoes'; carregarMinhasInscricoes(); limparMensagens()"
+      >
+        Minhas Inscrições ({{ minhasInscricoes.length }})
+      </button>
+    </div>
+  </div>
+
+  <!-- Identificação simples (sem validação de login) -->
+  <div class="card identity-bar">
+    <span class="identity-title">Seus dados para inscrição:</span>
+    <div class="identity-fields">
+      <label>
+        Nome
+        <input
+          type="text"
+          [(ngModel)]="participanteNome"
+          (change)="salvarDadosParticipante()"
+          placeholder="Seu nome"
+        />
+      </label>
+      <label>
+        E-mail
+        <input
+          type="email"
+          [(ngModel)]="participanteEmail"
+          (change)="salvarDadosParticipante()"
+          placeholder="seu@email.com"
+        />
+      </label>
+    </div>
+  </div>
+
+  <div *ngIf="mensagem" class="alert alert-success">{{ mensagem }}</div>
+  <div *ngIf="erro" class="alert alert-error">{{ erro }}</div>
+
+  <!-- ABA 1: CATÁLOGO DE EVENTOS -->
+  <div *ngIf="abaAtiva === 'catalogo'">
+    <div class="card filters-bar">
+      <div class="filter-group">
+        <label>Pesquisar</label>
+        <input
+          type="text"
+          [(ngModel)]="filtroBusca"
+          (input)="carregarEventos()"
+          placeholder="Buscar por título, descrição ou local..."
+        />
+      </div>
+
+      <div class="filter-group">
+        <label>Categoria</label>
+        <select [(ngModel)]="filtroCategoria" (change)="carregarEventos()">
+          <option *ngFor="let cat of categorias" [value]="cat">{{ cat }}</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label>Ordenar por data</label>
+        <select [(ngModel)]="ordenarPorData" (change)="carregarEventos()">
+          <option value="asc">Mais próximos primeiro</option>
+          <option value="desc">Mais distantes primeiro</option>
+        </select>
+      </div>
+    </div>
+
+    <p *ngIf="carregando" class="empty-state">Carregando eventos...</p>
+
+    <div *ngIf="!carregando && eventos.length === 0" class="card empty-state">
+      Nenhum evento encontrado. Crie um evento na aba <strong>Organizador</strong>!
+    </div>
+
+    <div class="events-grid" *ngIf="!carregando && eventos.length > 0">
+      <article class="card event-card" *ngFor="let evento of eventos">
+        <img
+          *ngIf="evento.imagem"
+          [src]="evento.imagem"
+          [alt]="evento.titulo"
+          class="event-img"
+        />
+
+        <div class="event-card-body">
+          <div class="badges-row">
+            <span class="badge badge-cat">{{ evento.categoria }}</span>
+            <span class="badge" [ngClass]="'status-' + evento.status">
+              {{ labelStatus(evento.status) }}
+            </span>
+          </div>
+
+          <h3>{{ evento.titulo }}</h3>
+          <p class="event-desc">{{ evento.descricao }}</p>
+
+          <ul class="event-meta">
+            <li><strong>Data/Hora:</strong> {{ evento.dataHora | date : 'dd/MM/yyyy HH:mm' }}</li>
+            <li><strong>Local:</strong> {{ evento.local }}</li>
+            <li>
+              <strong>Vagas:</strong>
+              {{ evento.vagasDisponiveis }} disponíveis de {{ evento.vagas }}
+            </li>
+          </ul>
+
+          <div class="card-actions">
+            <button type="button" class="btn btn-secondary" (click)="verDetalhes(evento)">
+              Ver Detalhes
+            </button>
+
+            <ng-container *ngIf="obterInscricaoDoEvento(evento._id) as minhaInscricao; else naoInscrito">
+              <button
+                type="button"
+                class="btn btn-danger"
+                (click)="cancelarInscricao(minhaInscricao._id)"
+              >
+                Cancelar Inscrição
+              </button>
+            </ng-container>
+
+            <ng-template #naoInscrito>
+              <button
+                type="button"
+                class="btn btn-primary"
+                [disabled]="evento.status === 'finalizado' || (evento.vagasDisponiveis ?? 0) <= 0"
+                (click)="inscrever(evento)"
+              >
+                {{
+                  evento.status === 'finalizado'
+                    ? 'Finalizado'
+                    : (evento.vagasDisponiveis ?? 0) <= 0
+                    ? 'Esgotado'
+                    : 'Inscrever-se'
+                }}
+              </button>
+            </ng-template>
+          </div>
+        </div>
+      </article>
+    </div>
+  </div>
+
+  <!-- ABA 2: MINHAS INSCRIÇÕES -->
+  <div *ngIf="abaAtiva === 'minhas-inscricoes'">
+    <div *ngIf="minhasInscricoes.length === 0" class="card empty-state">
+      Você ainda não possui inscrições para o e-mail <strong>{{ participanteEmail }}</strong>.
+    </div>
+
+    <div class="list-stack" *ngIf="minhasInscricoes.length > 0">
+      <div class="card inscricao-item" *ngFor="let item of minhasInscricoes">
+        <ng-container *ngIf="getEventoObj(item) as ev">
+          <div class="inscricao-info">
+            <div class="badges-row">
+              <span class="badge badge-cat">{{ ev.categoria }}</span>
+              <span class="badge" [ngClass]="'status-' + ev.status">
+                {{ labelStatus(ev.status) }}
+              </span>
+            </div>
+            <h3>{{ ev.titulo }}</h3>
+            <p class="subtitle">
+              {{ ev.dataHora | date : 'dd/MM/yyyy HH:mm' }} • {{ ev.local }}
+            </p>
+            <p class="small-text">
+              Inscrito como {{ item.participanteNome }} ({{ item.participanteEmail }}) em
+              {{ item.dataInscricao | date : 'dd/MM/yyyy HH:mm' }}
+            </p>
+          </div>
+
+          <div class="inscricao-actions">
+            <button type="button" class="btn btn-secondary" (click)="verDetalhes(ev)">
+              Detalhes
+            </button>
+            <button
+              type="button"
+              class="btn btn-danger"
+              (click)="cancelarInscricao(item._id)"
+            >
+              Cancelar Inscrição
+            </button>
+          </div>
+        </ng-container>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE DETALHES DO EVENTO -->
+  <div class="modal-backdrop" *ngIf="eventoSelecionado" (click)="fecharDetalhes()">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>{{ eventoSelecionado.titulo }}</h3>
+        <button type="button" class="btn-close" (click)="fecharDetalhes()">&times;</button>
+      </div>
+
+      <img
+        *ngIf="eventoSelecionado.imagem"
+        [src]="eventoSelecionado.imagem"
+        [alt]="eventoSelecionado.titulo"
+        class="modal-img"
+      />
+
+      <div class="badges-row">
+        <span class="badge badge-cat">{{ eventoSelecionado.categoria }}</span>
+        <span class="badge" [ngClass]="'status-' + eventoSelecionado.status">
+          {{ labelStatus(eventoSelecionado.status) }}
+        </span>
+      </div>
+
+      <p class="modal-desc">{{ eventoSelecionado.descricao }}</p>
+
+      <ul class="event-meta">
+        <li>
+          <strong>Data e Hora:</strong>
+          {{ eventoSelecionado.dataHora | date : 'dd/MM/yyyy HH:mm' }}
+        </li>
+        <li><strong>Local:</strong> {{ eventoSelecionado.local }}</li>
+        <li><strong>Organizador:</strong> {{ eventoSelecionado.organizador }}</li>
+        <li>
+          <strong>Vagas:</strong>
+          {{ eventoSelecionado.vagasDisponiveis }} disponíveis de {{ eventoSelecionado.vagas }}
+          ({{ eventoSelecionado.inscritosCount }} inscritos)
+        </li>
+      </ul>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="fecharDetalhes()">Fechar</button>
+
+        <ng-container
+          *ngIf="obterInscricaoDoEvento(eventoSelecionado._id) as minhaInscricao; else btnInscreverModal"
+        >
+          <button
+            type="button"
+            class="btn btn-danger"
+            (click)="cancelarInscricao(minhaInscricao._id)"
+          >
+            Cancelar Inscrição
+          </button>
+        </ng-container>
+
+        <ng-template #btnInscreverModal>
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="
+              eventoSelecionado.status === 'finalizado' ||
+              (eventoSelecionado.vagasDisponiveis ?? 0) <= 0
+            "
+            (click)="inscrever(eventoSelecionado)"
+          >
+            {{
+              eventoSelecionado.status === 'finalizado'
+                ? 'Evento Finalizado'
+                : (eventoSelecionado.vagasDisponiveis ?? 0) <= 0
+                ? 'Vagas Esgotadas'
+                : 'Confirmar Inscrição'
+            }}
+          </button>
+        </ng-template>
+      </div>
+    </div>
+  </div>
+</section>
